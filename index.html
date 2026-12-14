@@ -116,23 +116,24 @@
      data-auto_prompt="false">
 </div>
 
-<div class="g_id_signin"
-     data-type="standard"
-     data-size="large"
-     data-theme="outline"
-     data-text="sign_in_with"
-     data-shape="rectangular"
-     data-logo_alignment="left">
-</div>
-
   <div class="container">
     <h1>Problem Solving Timer</h1>
     <!-- Bhagavad Gita Quote -->
     <p class="gita-quote">"मनः वायोः इव नियंत्रयितुं न शक्यते"</p>
     
-    <label for="userName">Enter Your Name:</label>
-    <input type="text" id="userName" placeholder="Your Name" />
-    <button onclick="startSession()">Start Session</button>
+    <div id="authContainer">
+      <div class="g_id_signin"
+           data-type="standard"
+           data-size="large"
+           data-theme="outline"
+           data-text="sign_in_with"
+           data-shape="rectangular"
+           data-logo_alignment="left">
+      </div>
+      <label for="userName">Or enter your name:</label>
+      <input type="text" id="userName" placeholder="Your Name" />
+      <button onclick="startSession()">Start Session</button>
+    </div>
     
     <div id="main" style="display: none;">
       <h2 id="greeting"></h2>
@@ -174,6 +175,7 @@
     let currentTimer = 0;
     let startTime = 0;
     let questionRecords = []; // Acts as our "database"
+    let currentUser = null;   // Google account email once signed in; null for a name-only session
 
     // Stats for all four subjects.
     const stats = {
@@ -190,7 +192,7 @@
       }
     }
     function saveRecords() {
-      localStorage.setItem("questionRecords", JSON.stringify(questionRecords));
+      localStorage.setItem(currentUser ? `user_${currentUser}` : "questionRecords", JSON.stringify(questionRecords));
     }
     loadRecords();
 
@@ -404,34 +406,34 @@ May your efforts bring clarity and success!
     }
   </script>
   <script>
-function handleGoogleLogin(response) {
-  const idToken = response.credential;
-  
-  // Decode the ID token
-  const base64Url = idToken.split('.')[1];
-  const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
-  const decodedData = JSON.parse(atob(base64));
-  
-  const email = decodedData.email;
-  const name = decodedData.name;
-  
-  // Store current user
-  currentUser = email;
-  loadUserData();
-
-  // Update UI
-  document.getElementById("authContainer").style.display = "none";
-  document.getElementById("main").style.display = "block";
-  document.getElementById("greeting").innerText = `Welcome, ${name}! Let's get started.`;
-  
-  console.log("Logged in as:", name, email);
+// Reads the name and email from a Google ID token (a JWT). This only picks which
+// local profile to show: with no backend there is nothing to protect, so the
+// signature is not verified. Returns null for anything malformed.
+function decodeIdToken(idToken) {
+  try {
+    const payload = String(idToken).split('.')[1];
+    if (!payload) return null;
+    const base64 = payload.replace(/-/g, '+').replace(/_/g, '/');
+    const bytes = Uint8Array.from(atob(base64), c => c.charCodeAt(0));
+    const data = JSON.parse(new TextDecoder().decode(bytes)); // UTF-8, so non-ASCII names survive
+    return data && typeof data.email === "string" && data.email ? data : null;
+  } catch (e) {
+    return null;
+  }
 }
 
-// Save and Load functions
-function saveUserData() {
-  if (currentUser) {
-    localStorage.setItem(`user_${currentUser}`, JSON.stringify(questionRecords));
+function handleGoogleLogin(response) {
+  const data = decodeIdToken(response && response.credential);
+  if (!data) {
+    alert("Google sign-in failed. Please try again, or enter your name to continue.");
+    return;
   }
+  currentUser = data.email;
+  loadUserData();
+
+  document.getElementById("authContainer").style.display = "none";
+  document.getElementById("main").style.display = "block";
+  document.getElementById("greeting").innerText = `Welcome, ${data.name || data.email}! Let's get started.`;
 }
 
 function loadUserData() {
@@ -444,9 +446,6 @@ function loadUserData() {
     }
   }
 }
-
-let currentUser = null;
-let questionRecords = [];
 </script>
 
 </body>
